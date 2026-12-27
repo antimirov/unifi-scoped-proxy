@@ -13,3 +13,10 @@ Dockerfile
 .dockerignore
 *.md
 *.pdf
+
+# Ignore local research/reference artifacts
+git_projects/
+Unifi_API_docs.zip
+*API.html
+*API_files/
+.DS_Store

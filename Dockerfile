@@ -12,11 +12,14 @@ COPY src ./src
 RUN touch src/main.rs && cargo build --release
 
 # Stage 2: Minimal runtime image
-FROM alpine:3.19
-RUN apk add --no-cache ca-certificates
+FROM alpine:3.21
+RUN apk add --no-cache ca-certificates \
+    && adduser -D -u 10001 -H proxy
 
 WORKDIR /app
 COPY --from=builder /app/target/release/unifi_scoped_proxy /app/
+
+USER proxy
 
 # Expose port
 EXPOSE 8080
