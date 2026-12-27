@@ -3,7 +3,7 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/antimirov/unifi-scoped-proxy/docker-publish.yml?branch=main&style=flat-square)](https://github.com/antimirov/unifi-scoped-proxy/actions)
 [![GitHub Release](https://img.shields.io/github/v/release/antimirov/unifi-scoped-proxy?style=flat-square)](https://github.com/antimirov/unifi-scoped-proxy/releases)
 [![Docker Image Size](https://img.shields.io/badge/docker%20image-~4MB-brightgreen?style=flat-square)](https://ghcr.io/antimirov/unifi-scoped-proxy)
-[![Rust 1.75+](https://img.shields.io/badge/rust-1.75%2B-orange.svg?style=flat-square)](https://www.rust-lang.org/)
+[![Rust 1.88+](https://img.shields.io/badge/rust-1.88%2B-orange.svg?style=flat-square)](https://www.rust-lang.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg?style=flat-square)](LICENSE)
 
 > **A lightweight zero-trust scoped permission proxy for the Ubiquiti UniFi Network & Protect APIs.**  
@@ -24,6 +24,36 @@ If you integrate an external tool (such as Home Assistant, an autonomous AI Agen
 
 ---
 
+## Architecture
+
+```mermaid
+flowchart LR
+    subgraph Clients["Integrations & Automations"]
+        direction TB
+        HA["Home Assistant"]
+        AI["AI Agents (e.g. Hermes)"]
+        PROM["Prometheus / Scripts"]
+    end
+
+    subgraph Proxy["UniFi Scoped Proxy (:8080)"]
+        direction TB
+        AUTH["1. Client Auth Check<br/><code>X-Proxy-Token / Bearer</code>"]
+        SCOPE["2. Zero-Trust Scope Enforcer<br/><code>Strict Deny-by-Default</code>"]
+        SANITIZE["3. Header Sanitizer<br/><code>Strip client auth & sensitive headers</code>"]
+        INJECT["4. Credential Injector<br/><code>Inject master X-API-KEY</code>"]
+        AUTH --> SCOPE --> SANITIZE --> INJECT
+    end
+
+    subgraph Controller["UniFi Gateway / Controller"]
+        UDM["UniFi OS API<br/><code>https://192.168.1.1</code>"]
+    end
+
+    Clients -->|"HTTP Request<br/>(No master key)"| AUTH
+    INJECT -->|"Scoped HTTPS Request<br/>(Master key injected)"| UDM
+```
+
+---
+
 ## Common Use Cases
 
 * **Read-Only Home Assistant & Dashboard Integrations**: Safely query site status, device lists, and client connections without risking destructive write operations.
@@ -38,7 +68,7 @@ If you integrate an external tool (such as Home Assistant, an autonomous AI Agen
 * 🔒 **Granular Permission Scopes & Readonly Mode**: Toggle fine-grained access per domain (`Sites`, `Devices Read`, `Devices Control`, `Clients Read`, `Clients Control`, `WLAN`, `Protect`) via simple environment variables.
 * 🛑 **Zero-Trust & Deny-by-Default**: Unknown or newly introduced UniFi API endpoints are blocked by default (`403 Forbidden`) unless explicitly permitted by an enabled scope.
 * 🛡️ **Server-Side Credential Injection**: Master `X-API-KEY` is injected securely by the proxy—clients never see, store, or transmit root credentials.
-* 🧹 **Header Sanitization**: Strips sensitive client headers (`Authorization`, `X-Proxy-Token`, `Cookie`, `X-Forwarded-For`) before forwarding requests upstream.
+* 🧹 **Header Sanitization**: Strips sensitive client headers (`Authorization`, `X-Proxy-Token`, `X-API-KEY`, `Cookie`, `X-Forwarded-For`) before forwarding requests upstream.
 * 🔑 **Optional Client Authentication**: Require a dedicated `X-Proxy-Token` or `Bearer` token for proxy clients, validated with constant-time equality checks.
 * ⏱️ **Resilient Network Operations**: Built-in 5s connection timeout, 30s request timeout, and 1 MB request body limit to protect upstream controllers.
 * 🩺 **Native Healthcheck Endpoint**: Dedicated `/healthz` and `/health` endpoints for Docker and Kubernetes liveness probes.
@@ -191,13 +221,16 @@ content-type: application/json
 ## Building from Source
 
 ### Prerequisites
-* [Rust 1.75+](https://www.rust-lang.org/)
+* [Rust 1.88+](https://www.rust-lang.org/)
 * Cargo
 
 ```bash
 # Clone the repository
 git clone https://github.com/antimirov/unifi-scoped-proxy.git
 cd unifi-scoped-proxy
+
+# Run test suite
+cargo test
 
 # Build for release
 cargo build --release
